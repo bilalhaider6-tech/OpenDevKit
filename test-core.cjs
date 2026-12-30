@@ -1,0 +1,15 @@
+const assert = require('node:assert/strict');
+const html = require('node:fs').readFileSync(__dirname+'/index.html','utf8');
+const script = html.split('<script>')[1].split('</script>')[0];
+new Function(script);
+const tools = new Function(script.slice(script.indexOf('function base64'),script.indexOf('let active;'))+'return tools')();
+const [json, b64, url, casing, counter, sub] = tools.map(t=>t[4]);
+assert.equal(json.Compact(json.Format('{"a":1}')),'{"a":1}');
+assert.throws(()=>json.Format('xx'));
+for(const codec of [b64,url]) assert.equal(codec.Decode(codec.Encode('کراچی & 1')),'کراچی & 1');
+assert.equal(casing.Uppercase('cat'),'CAT');
+assert.equal(casing.Lowercase('CAT'),'cat');
+assert.match(counter.Count('Open source\nfor everyone'),/Words: 4/);
+assert.match(sub['SRT to VTT'](tools[5][3]),/^WEBVTT\n\n00:00:00\.000 --> 00:00:02\.500/);
+assert.throws(()=>sub['SRT to VTT']('bad'));
+console.log('Six tools passed');

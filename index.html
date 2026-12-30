@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenDevKit • Local tools</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6fa;color:#162239;font:16px system-ui}main,header{max-width:1110px;margin:auto;padding:24px}
+header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{font-weight:750;font-size:21px}header b{background:#2438ae;color:white;padding:7px;border-radius:10px;margin-right:8px}small{font-size:13px;color:#197459}h1{font-size:clamp(32px,5vw,52px);letter-spacing:-.05em;margin:15px 0 6px}p,footer{color:#55627b}nav,.grid{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin:28px 0}
+button,select{cursor:pointer;font:600 14px system-ui;border:1px solid #d6dae5;border-radius:10px;background:white;padding:12px;color:inherit}
+button:hover{border-color:#334bd0}nav button{text-align:left;padding:17px}nav span{display:block;font:700 20px monospace;margin-bottom:18px;color:#4556cf}
+[aria-pressed=true],#run{background:#293ebd;color:white;border-color:#293ebd}[aria-pressed=true] span{color:#adfff0}
+article{background:white;padding:24px;border-radius:18px;border:1px solid #dfe3ed}h2{letter-spacing:-.04em;margin:0}.grid{grid-template-columns:1fr 1fr;margin:20px 0}label{font-size:14px;font-weight:650;min-width:0}textarea{display:block;width:100%;margin-top:10px;resize:vertical;border:1px solid #d6dae5;border-radius:10px;padding:16px;font:15px/1.6 monospace;height:260px}#out{background:#f6f8fc}#status{font-size:14px;color:#354592;overflow-wrap:anywhere}footer{font-size:13px;margin:20px 0}button:disabled{opacity:.5;cursor:default}
+@media(max-width:850px){nav{grid-template-columns:repeat(3,1fr)}}@media(max-width:600px){nav{grid-template-columns:repeat(2,1fr)}nav span{display:inline;margin-right:8px;font-size:14px}nav button,main,header,article{padding:12px}.grid{grid-template-columns:1fr}textarea{height:160px}}
+</style>
+<header><div><b>&lt;/&gt;</b> OpenDevKit</div><small>● Runs locally</small></header>
+<main><h1>Developer tools, offline.</h1><p>Paste your text, transform it and take the result. Everything stays in this tab.</p>
+<nav aria-label="Tools"></nav>
+<article><div class="row"><h2 id="title"></h2><select aria-label="Operation" id="mode"></select></div>
+<p id="desc"></p>
+<div class="grid"><label>Input<textarea spellcheck="false" id="src" placeholder="Paste text here or try an example"></textarea></label>
+<label>Result<textarea spellcheck="false" id="out" readonly placeholder="Your result will appear here"></textarea></label></div>
+<div class="row"><div class="row"><button id="run">Run tool</button><button id="sample">Try example</button><button id="clear">Clear</button></div><div class="row"><button id="copy">Copy result</button><button id="save">Download</button></div></div>
+<p role="status" id="status"></p></article><footer>OpenDevKit · MIT licensed · No uploads or tracking</footer></main>
+<script>
+const el=id=>document.getElementById(id);
+const src=el('src'), out=el('out'), mode=el('mode'), statusLine=el('status');
+function base64(s){
+ const bytes=new TextEncoder().encode(s);
+ let raw='';
+ for(let i=0;i<bytes.length;i+=8192) raw+=String.fromCharCode(...bytes.subarray(i,i+8192));
+ return btoa(raw);
+}
+function decode(s){
+ return new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(atob(s),c=>c.charCodeAt(0)));
+}
+function words(s){
+ return 'Words: '+(s.trim()?s.trim().split(/\s+/).length:0)+'\nCharacters (code points): '+Array.from(s).length+'\nLines: '+s.split(/\r?\n/).length;
+}
+function subtitles(s){
+ const blocks=s.trim().split(/\n[ \t]*\n+/);
+ return 'WEBVTT\n\n'+blocks.map((b,i)=>{
+ const lines=b.split('\n');
+ if(/^\d+$/.test(lines[0])) lines.shift();
+ if(!/^\d{2,}:[0-5]\d:[0-5]\d,\d{3} --> \d{2,}:[0-5]\d:[0-5]\d,\d{3}$/.test(lines[0])||lines.length<2) throw Error('Check the SRT timestamp and text in block '+(i+1));
+ lines[0]=lines[0].replaceAll(',','.');
+ return lines.join('\n');
+ }).join('\n\n')+'\n';
+}
+const tools=[
+ ['{}','JSON','Format or compact JSON. Large numbers may lose precision in JavaScript.','{"city":"Karachi","tools":["JSON","SRT"]}',{Format:s=>JSON.stringify(JSON.parse(s),null,2),Compact:s=>JSON.stringify(JSON.parse(s))},'json'],
+ ['64','Base64','Convert UTF-8 text to or from Base64.','Hello, کراچی',{Encode:base64,Decode:decode}],
+ ['%','URL','Encode or decode a single URL component.','tea & coffee',{Encode:encodeURIComponent,Decode:decodeURIComponent}],
+ ['Aa','Text case','Change the case of your text.','Build something useful.',{Uppercase:s=>s.toUpperCase(),Lowercase:s=>s.toLowerCase()}],
+ ['#','Counter','Count whitespace-separated words, Unicode code points and lines.','Open source\nfor everyone',{Count:words}],
+ ['CC','Subtitles','Convert plain SRT captions to WebVTT. Use standard comma timestamps.','1\n00:00:00,000 --> 00:00:02,500\nHello, Karachi!',{'SRT to VTT':subtitles},'vtt']
+];
+let active;
+function reset(){
+ out.value='';statusLine.textContent='';el('save').disabled=el('copy').disabled=true;
+}
+function run(){
+ reset();
+ try{
+ if(!src.value) throw Error('Paste some text or choose Try example.');
+ out.value=active[4][mode.value](src.value);
+ statusLine.textContent='Done';
+ el('save').disabled=el('copy').disabled=false;
+ }catch(e){statusLine.textContent=e.message}
+}
+tools.forEach(t=>{
+ const button=document.createElement('button'),icon=document.createElement('span');
+ icon.textContent=t[0];button.append(icon,t[1]);
+ document.querySelector('nav').append(button);
+ button.onclick=()=>{
+ active=t;document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
+ el('title').textContent=t[1];el('desc').textContent=t[2];
+ mode.replaceChildren(...Object.keys(t[4]).map(k=>new Option(k,k)));reset();
+ };
+});
+src.oninput=mode.onchange=reset;
+el('run').onclick=run;
+el('clear').onclick=()=>{src.value='';reset();src.focus()};
+el('sample').onclick=()=>{mode.selectedIndex=0;src.value=active[3];run()};
+el('copy').onclick=async()=>{
+ try{await navigator.clipboard.writeText(out.value);statusLine.textContent='Copied'}
+ catch{out.select();statusLine.textContent='Text selected. Use your device’s Copy command.'}
+};
+el('save').onclick=()=>{
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([out.value],{type:'text/plain;charset=utf-8'}));
+ a.download='opendevkit.'+(active[5]||'txt');a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+};
+document.querySelector('nav button').click();
+</script></html>
